@@ -26,9 +26,16 @@ import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-public class ManageQuizActivity extends AppCompatActivity implements QuestionAdapter.OnQuestionDeleteListener {
+public class ManageQuizActivity extends RoleProtectedActivity implements QuestionAdapter.OnQuestionDeleteListener {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_TEACHER;
+    }
 
     private String quizId, quizTitle, quizTopic;
     private TextView tvManageQuizTitle, tvManageQuizTopic, tvTotalQuestionsBadge;
@@ -89,8 +96,8 @@ public class ManageQuizActivity extends AppCompatActivity implements QuestionAda
         rvQuestions.setAdapter(questionAdapter);
 
         // Firebase References
-        mQuizRef = FirebaseDatabase.getInstance().getReference("Quizzes").child(quizId);
-        mQuestionsRef = mQuizRef.child("questions");
+        mQuizRef = FirebaseDatabase.getInstance().getReference("quizzes").child(quizId);
+        mQuestionsRef = FirebaseDatabase.getInstance().getReference("quizQuestions").child(quizId);
 
         // Load Questions from Firebase
         loadQuestionsFromFirebase();
@@ -206,7 +213,18 @@ public class ManageQuizActivity extends AppCompatActivity implements QuestionAda
             }
 
             Question newQuestion = new Question(questionId, questionText, optA, optB, optC, optD, correctOption);
-            mQuestionsRef.child(questionId).setValue(newQuestion).addOnCompleteListener(task -> {
+            Map<String, Object> publicQuestion = new HashMap<>();
+            publicQuestion.put("questionId", questionId);
+            publicQuestion.put("questionText", questionText);
+            publicQuestion.put("optionA", optA);
+            publicQuestion.put("optionB", optB);
+            publicQuestion.put("optionC", optC);
+            publicQuestion.put("optionD", optD);
+
+            Map<String, Object> updates = new HashMap<>();
+            updates.put("quizQuestions/" + quizId + "/" + questionId, newQuestion);
+            updates.put("examQuestions/" + quizId + "/" + questionId, publicQuestion);
+            FirebaseDatabase.getInstance().getReference().updateChildren(updates).addOnCompleteListener(task -> {
                 if (task.isSuccessful()) {
                     Toast.makeText(ManageQuizActivity.this, "Question added successfully!", Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
@@ -223,7 +241,10 @@ public class ManageQuizActivity extends AppCompatActivity implements QuestionAda
                 .setTitle("Delete Question")
                 .setMessage("Are you sure you want to delete this question?")
                 .setPositiveButton("DELETE", (dialog, which) -> {
-                    mQuestionsRef.child(question.getQuestionId()).removeValue().addOnCompleteListener(task -> {
+                    Map<String, Object> updates = new HashMap<>();
+                    updates.put("quizQuestions/" + quizId + "/" + question.getQuestionId(), null);
+                    updates.put("examQuestions/" + quizId + "/" + question.getQuestionId(), null);
+                    FirebaseDatabase.getInstance().getReference().updateChildren(updates).addOnCompleteListener(task -> {
                         if (task.isSuccessful()) {
                             Toast.makeText(ManageQuizActivity.this, "Question deleted", Toast.LENGTH_SHORT).show();
                         } else {

@@ -24,11 +24,19 @@ import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
+import com.google.firebase.functions.FirebaseFunctions;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-public class StudentExamActivity extends AppCompatActivity {
+public class StudentExamActivity extends RoleProtectedActivity {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_STUDENT;
+    }
 
     private String quizId, quizTitle, quizTopic;
     private TextView tvCountdownTimer, tvExamQuestionIndex, tvExamQuestionText, tvExamBadge;
@@ -36,8 +44,8 @@ public class StudentExamActivity extends AppCompatActivity {
     private MaterialButton btnOptionA, btnOptionB, btnOptionC, btnOptionD;
 
     private final List<Question> questionList = new ArrayList<>();
+    private final Map<String, Integer> selectedAnswers = new HashMap<>();
     private int currentQuestionIndex = 0;
-    private int score = 0;
     private int totalQuestions = 0;
     private boolean isFinished = false;
 
@@ -45,7 +53,6 @@ public class StudentExamActivity extends AppCompatActivity {
     private long totalDurationMillis = 60000; // default 60s
 
     private DatabaseReference mQuizQuestionsRef;
-    private DatabaseReference mResultsRef;
     private FirebaseAuth mAuth;
 
     @Override
@@ -57,9 +64,13 @@ public class StudentExamActivity extends AppCompatActivity {
         quizTitle = getIntent().getStringExtra("QUIZ_TITLE");
         quizTopic = getIntent().getStringExtra("QUIZ_TOPIC");
 
-        if (quizId == null) quizId = "quiz_java_01";
-        if (quizTitle == null) quizTitle = "Java Basics Exam";
-        if (quizTopic == null) quizTopic = "Computer Science";
+        if (quizId == null || quizId.isEmpty()) {
+            Toast.makeText(this, "No quiz was selected.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        if (quizTitle == null) quizTitle = "Quiz";
+        if (quizTopic == null) quizTopic = "General";
 
         // Setup custom App-Bar
         Toolbar toolbar = findViewById(R.id.exam_toolbar);
@@ -82,8 +93,8 @@ public class StudentExamActivity extends AppCompatActivity {
         btnOptionD = findViewById(R.id.btn_option_d);
 
         mAuth = FirebaseAuth.getInstance();
-        mQuizQuestionsRef = FirebaseDatabase.getInstance().getReference("Quizzes").child(quizId).child("questions");
-        mResultsRef = FirebaseDatabase.getInstance().getReference("Results");
+        // Students read a sanitized copy that deliberately omits correctOption.
+        mQuizQuestionsRef = FirebaseDatabase.getInstance().getReference("examQuestions").child(quizId);
 
         setupOptionListeners();
         loadQuizQuestions();
@@ -146,7 +157,7 @@ public class StudentExamActivity extends AppCompatActivity {
     private void startExamSession() {
         totalQuestions = questionList.size();
         currentQuestionIndex = 0;
-        score = 0;
+        selectedAnswers.clear();
         isFinished = false;
 
         // Allocate 30 seconds per question (min 30 seconds)
@@ -219,9 +230,7 @@ public class StudentExamActivity extends AppCompatActivity {
         }
 
         Question currentQ = questionList.get(currentQuestionIndex);
-        if (selectedOption == currentQ.getCorrectOption()) {
-            score++;
-        }
+        selectedAnswers.put(currentQ.getQuestionId(), selectedOption);
 
         // Advance to next question immediately
         currentQuestionIndex++;
@@ -241,34 +250,42 @@ public class StudentExamActivity extends AppCompatActivity {
         }
 
         FirebaseUser user = mAuth.getCurrentUser();
-        String studentId = user != null ? user.getUid() : "student_demo";
-        String studentName = user != null && user.getEmail() != null ? user.getEmail().split("@")[0] : "Student Candidate";
-        String studentEmail = user != null && user.getEmail() != null ? user.getEmail() : "student@exam.com";
-
-        String resultId = mResultsRef.push().getKey();
-        if (resultId == null) {
-            resultId = "res_" + System.currentTimeMillis();
+        if (user == null || user.getEmail() == null) {
+            Toast.makeText(this, "Your session has expired. Please sign in again.", Toast.LENGTH_LONG).show();
+            openLogin();
+            return;
         }
-
-        QuizResult result = new QuizResult(resultId, quizId, quizTitle, studentId, studentName, studentEmail, score, totalQuestions, System.currentTimeMillis());
-
         android.app.ProgressDialog progressDialog = new android.app.ProgressDialog(StudentExamActivity.this);
-        progressDialog.setMessage("Recording marks to Firebase...");
+        progressDialog.setMessage("Submitting answers for secure grading...");
         progressDialog.setCancelable(false);
         progressDialog.show();
 
-        final String finalResultId = resultId;
-        mResultsRef.child(resultId).setValue(result)
-                .addOnSuccessListener(aVoid -> {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("quizId", quizId);
+        payload.put("answers", new HashMap<>(selectedAnswers));
+        FirebaseFunctions.getInstance().getHttpsCallable("submitQuizAttempt").call(payload)
+                .addOnSuccessListener(callResult -> {
                     if (!isFinishing()) {
                         progressDialog.dismiss();
-                        showResultDialog(timedOut, score, totalQuestions, true, null);
+                        Object data = callResult.getData();
+                        if (!(data instanceof Map)) {
+                            showResultDialog(timedOut, 0, totalQuestions, false, "Invalid grading response");
+                            return;
+                        }
+                        Map<?, ?> result = (Map<?, ?>) data;
+                        Number score = (Number) result.get("score");
+                        Number total = (Number) result.get("total");
+                        if (score == null || total == null) {
+                            showResultDialog(timedOut, 0, totalQuestions, false, "Invalid grading response");
+                            return;
+                        }
+                        showResultDialog(timedOut, score.intValue(), total.intValue(), true, null);
                     }
                 })
                 .addOnFailureListener(e -> {
                     if (!isFinishing()) {
                         progressDialog.dismiss();
-                        showResultDialog(timedOut, score, totalQuestions, false, e.getMessage());
+                        showResultDialog(timedOut, 0, totalQuestions, false, e.getMessage());
                     }
                 });
     }

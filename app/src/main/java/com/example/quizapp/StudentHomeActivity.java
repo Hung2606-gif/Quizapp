@@ -32,7 +32,12 @@ import com.google.firebase.database.ValueEventListener;
 import java.util.ArrayList;
 import java.util.List;
 
-public class StudentHomeActivity extends AppCompatActivity implements AvailableQuizAdapter.OnQuizClickListener {
+public class StudentHomeActivity extends RoleProtectedActivity implements AvailableQuizAdapter.OnQuizClickListener {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_STUDENT;
+    }
 
     private Toolbar toolbar;
     private TextView tvStudentGreeting, tvAvailableCountBadge;
@@ -72,7 +77,7 @@ public class StudentHomeActivity extends AppCompatActivity implements AvailableQ
         btnLogout = findViewById(R.id.btn_student_logout);
 
         mAuth = FirebaseAuth.getInstance();
-        mQuizzesRef = FirebaseDatabase.getInstance().getReference("Quizzes");
+        mQuizzesRef = FirebaseDatabase.getInstance().getReference("quizzes");
 
         // Set user greeting
         FirebaseUser currentUser = mAuth.getCurrentUser();

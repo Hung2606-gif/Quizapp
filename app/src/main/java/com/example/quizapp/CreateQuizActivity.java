@@ -15,7 +15,12 @@ import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 
-public class CreateQuizActivity extends AppCompatActivity {
+public class CreateQuizActivity extends RoleProtectedActivity {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_TEACHER;
+    }
 
     private TextInputEditText etQuizTitle, etQuizTopic;
     private MaterialButton btnProceed;
@@ -35,7 +40,7 @@ public class CreateQuizActivity extends AppCompatActivity {
         toolbar.setNavigationOnClickListener(v -> finish());
 
         mAuth = FirebaseAuth.getInstance();
-        mQuizzesRef = FirebaseDatabase.getInstance().getReference("Quizzes");
+        mQuizzesRef = FirebaseDatabase.getInstance().getReference("quizzes");
 
         etQuizTitle = findViewById(R.id.et_quiz_title);
         etQuizTopic = findViewById(R.id.et_quiz_topic);
@@ -59,24 +64,35 @@ public class CreateQuizActivity extends AppCompatActivity {
         }
 
         FirebaseUser user = mAuth.getCurrentUser();
-        String teacherId = user != null ? user.getUid() : "anonymous_teacher";
-        String teacherName = user != null && user.getEmail() != null ? user.getEmail() : "Teacher";
+        if (user == null) {
+            Toast.makeText(this, "Please sign in again to create a quiz.", Toast.LENGTH_LONG).show();
+            openLogin();
+            return;
+        }
+        String teacherId = user.getUid();
+        String teacherName = user.getEmail() != null ? user.getEmail() : "Teacher";
 
         String quizId = mQuizzesRef.push().getKey();
         if (quizId == null) {
             quizId = "quiz_" + System.currentTimeMillis();
         }
+        final String finalQuizId = quizId;
+        final String finalTopic = topic;
 
         // Initialize Quiz Record in Firebase Realtime Database
-        Quiz newQuiz = new Quiz(quizId, title, topic, teacherId, teacherName, System.currentTimeMillis(), 0);
-        mQuizzesRef.child(quizId).setValue(newQuiz);
-
-        // Open Manage Questions Activity
-        Intent intent = new Intent(CreateQuizActivity.this, ManageQuizActivity.class);
-        intent.putExtra("QUIZ_ID", quizId);
-        intent.putExtra("QUIZ_TITLE", title);
-        intent.putExtra("QUIZ_TOPIC", topic);
-        startActivity(intent);
-        finish();
+        Quiz newQuiz = new Quiz(finalQuizId, title, finalTopic, teacherId, teacherName, System.currentTimeMillis(), 0);
+        mQuizzesRef.child(finalQuizId).setValue(newQuiz).addOnCompleteListener(task -> {
+            if (!task.isSuccessful()) {
+                String message = task.getException() != null ? task.getException().getMessage() : "Unknown database error";
+                Toast.makeText(this, "Could not create quiz: " + message, Toast.LENGTH_LONG).show();
+                return;
+            }
+            Intent intent = new Intent(CreateQuizActivity.this, ManageQuizActivity.class);
+            intent.putExtra("QUIZ_ID", finalQuizId);
+            intent.putExtra("QUIZ_TITLE", title);
+            intent.putExtra("QUIZ_TOPIC", finalTopic);
+            startActivity(intent);
+            finish();
+        });
     }
 }

@@ -25,7 +25,7 @@
         <!-- Authentication Activities -->
         <activity
             android:name=".Login"
-            android:exported="true"
+            android:exported="false"
             android:label="Login" />
 
         <activity
@@ -36,7 +36,7 @@
         <!-- Student Portal Activities with custom App-Bar theme -->
         <activity
             android:name=".StudentHomeActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.MyFirstApp.NoActionBar"
             android:label="Student Portal" />
 
@@ -55,7 +55,7 @@
         <!-- Teacher / Recruiter Portal with custom App-Bar theme -->
         <activity
             android:name=".TeacherHomeActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.MyFirstApp.NoActionBar"
             android:label="Teacher Portal" />
 

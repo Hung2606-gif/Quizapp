@@ -21,7 +21,12 @@ import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
 
-public class TeacherHomeActivity extends AppCompatActivity {
+public class TeacherHomeActivity extends RoleProtectedActivity {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_TEACHER;
+    }
 
     private TextView tvTeacherName;
     private MaterialCardView cardCreateQuiz, cardQuizHistory;
@@ -52,7 +57,7 @@ public class TeacherHomeActivity extends AppCompatActivity {
         // Fetch Teacher Details from Firebase Database
         FirebaseUser currentUser = mAuth.getCurrentUser();
         if (currentUser != null) {
-            mUserRef = FirebaseDatabase.getInstance().getReference("Users").child(currentUser.getUid());
+            mUserRef = FirebaseDatabase.getInstance().getReference(USERS_NODE).child(currentUser.getUid());
             mUserRef.addListenerForSingleValueEvent(new ValueEventListener() {
                 @Override
                 public void onDataChange(@NonNull DataSnapshot snapshot) {

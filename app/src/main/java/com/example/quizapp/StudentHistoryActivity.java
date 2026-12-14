@@ -25,7 +25,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-public class StudentHistoryActivity extends AppCompatActivity {
+public class StudentHistoryActivity extends RoleProtectedActivity {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_STUDENT;
+    }
 
     private Toolbar toolbar;
     private TextView tvStatTotal, tvStatPassed, tvStatAccuracy;
@@ -66,7 +71,7 @@ public class StudentHistoryActivity extends AppCompatActivity {
         rvProgress.setAdapter(adapter);
 
         mAuth = FirebaseAuth.getInstance();
-        mResultsRef = FirebaseDatabase.getInstance().getReference("Results");
+        mResultsRef = FirebaseDatabase.getInstance().getReference("results");
 
         loadStudentProgress();
     }
@@ -76,7 +81,13 @@ public class StudentHistoryActivity extends AppCompatActivity {
         FirebaseUser currentUser = mAuth.getCurrentUser();
         String currentStudentId = currentUser != null ? currentUser.getUid() : null;
 
-        mResultsRef.addValueEventListener(new ValueEventListener() {
+        if (currentStudentId == null) {
+            pbLoading.setVisibility(View.GONE);
+            openLogin();
+            return;
+        }
+
+        mResultsRef.orderByChild("studentId").equalTo(currentStudentId).addValueEventListener(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
                 pbLoading.setVisibility(View.GONE);

@@ -40,6 +40,8 @@ dependencies {
     implementation 'com.google.firebase:firebase-auth'
     // Firebase Realtime Database for Questions, Marks, and Student Progress
     implementation 'com.google.firebase:firebase-database'
+    // Callable Cloud Function: authoritative scoring and one-attempt enforcement
+    implementation 'com.google.firebase:firebase-functions'
     // Firebase Cloud Firestore (alternative/additional database support)
     implementation 'com.google.firebase:firebase-firestore'
 

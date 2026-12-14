@@ -2,33 +2,48 @@
   "rules": {
     "users": {
       "$uid": {
-        ".read": "auth != null",
-        ".write": "auth != null && (auth.uid === $uid || !data.exists())",
-        ".validate": "newData.hasChildren(['email', 'role']) && (newData.child('role').val() === 'student' || newData.child('role').val() === 'teacher')"
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid && ((!data.exists() && newData.child('role').val() === 'student') || (data.exists() && newData.child('role').val() === data.child('role').val()))",
+        ".validate": "newData.hasChildren(['uid', 'name', 'email', 'role']) && newData.child('uid').val() === auth.uid && newData.child('email').val() === auth.token.email && (newData.child('role').val() === 'student' || newData.child('role').val() === 'teacher')"
       }
     },
     "quizzes": {
       ".read": "auth != null",
       "$quizId": {
-        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher'",
-        "questions": {
-          ".read": "auth != null",
-          "$questionId": {
-            ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher'",
-            ".validate": "newData.hasChildren(['questionText', 'optionA', 'optionB', 'optionC', 'optionD', 'correctOption'])"
-          }
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher' && ((!data.exists() && newData.child('teacherId').val() === auth.uid) || (data.exists() && data.child('teacherId').val() === auth.uid && (!newData.exists() || newData.child('teacherId').val() === auth.uid)))",
+        ".validate": "newData.hasChildren(['quizId', 'title', 'topic', 'teacherId', 'teacherName', 'timestamp', 'questionCount']) && !newData.hasChild('questions') && newData.child('quizId').val() === $quizId && newData.child('teacherId').val() === auth.uid && newData.child('questionCount').isNumber() && newData.child('questionCount').val() >= 0"
+      }
+    },
+    "quizQuestions": {
+      "$quizId": {
+        ".read": "auth != null && root.child('quizzes').child($quizId).child('teacherId').val() === auth.uid",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child($quizId).child('teacherId').val() === auth.uid",
+        "$questionId": {
+          ".validate": "newData.hasChildren(['questionId', 'questionText', 'optionA', 'optionB', 'optionC', 'optionD', 'correctOption']) && newData.child('questionId').val() === $questionId && newData.child('correctOption').isNumber() && newData.child('correctOption').val() >= 1 && newData.child('correctOption').val() <= 4"
+        }
+      }
+    },
+    "examQuestions": {
+      "$quizId": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child($quizId).child('teacherId').val() === auth.uid",
+        "$questionId": {
+          ".validate": "newData.hasChildren(['questionId', 'questionText', 'optionA', 'optionB', 'optionC', 'optionD']) && newData.child('questionId').val() === $questionId && !newData.hasChild('correctOption')"
         }
       }
     },
     "results": {
-      ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher'",
+      ".indexOn": ["studentId", "quizId"],
+      ".read": "auth != null && ((query.orderByChild === 'studentId' && query.equalTo === auth.uid) || (query.orderByChild === 'quizId' && root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child(query.equalTo).child('teacherId').val() === auth.uid))",
       "$resultId": {
-        ".read": "auth != null && (data.child('studentId').val() === auth.uid || root.child('users').child(auth.uid).child('role').val() === 'teacher')",
-        ".write": "auth != null && (
-          (!data.exists() && newData.child('studentId').val() === auth.uid) ||
-          root.child('users').child(auth.uid).child('role').val() === 'teacher'
-        )",
-        ".validate": "newData.hasChildren(['quizId', 'studentId', 'score', 'totalQuestions', 'timestamp']) && newData.child('score').isNumber() && newData.child('score').val() >= 0 && newData.child('score').val() <= newData.child('totalQuestions').val()"
+        ".read": "auth != null && (data.child('studentId').val() === auth.uid || (root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child(data.child('quizId').val()).child('teacherId').val() === auth.uid))",
+        ".write": "false"
+      }
+    },
+    "attempts": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "false"
       }
     }
   }

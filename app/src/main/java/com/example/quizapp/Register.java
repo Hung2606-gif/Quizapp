@@ -6,8 +6,6 @@ import android.text.TextUtils;
 import android.util.Patterns;
 import android.view.View;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -26,8 +24,6 @@ public class Register extends AppCompatActivity {
     private MaterialButton btnRegister;
     private ProgressBar pbLoading;
     private TextView tvLogin;
-    private RadioGroup rgRole;
-    private RadioButton rbTeacher, rbStudent;
 
     private FirebaseAuth mAuth;
     private DatabaseReference mDatabase;
@@ -38,7 +34,7 @@ public class Register extends AppCompatActivity {
         setContentView(R.layout.activity_register);
 
         mAuth = FirebaseAuth.getInstance();
-        mDatabase = FirebaseDatabase.getInstance().getReference("Users");
+        mDatabase = FirebaseDatabase.getInstance().getReference(RoleProtectedActivity.USERS_NODE);
 
         etName = findViewById(R.id.et_name);
         etEmail = findViewById(R.id.et_email);
@@ -46,9 +42,6 @@ public class Register extends AppCompatActivity {
         btnRegister = findViewById(R.id.btn_register);
         pbLoading = findViewById(R.id.pb_loading);
         tvLogin = findViewById(R.id.tv_login);
-        rgRole = findViewById(R.id.rg_role);
-        rbTeacher = findViewById(R.id.rb_teacher);
-        rbStudent = findViewById(R.id.rb_student);
 
         btnRegister.setOnClickListener(v -> registerUser());
 
@@ -60,8 +53,10 @@ public class Register extends AppCompatActivity {
     private void registerUser() {
         String name = etName.getText() != null ? etName.getText().toString().trim() : "";
         String email = etEmail.getText() != null ? etEmail.getText().toString().trim() : "";
-        String password = etPassword.getText() != null ? etPassword.getText().toString().trim() : "";
-        String role = rbTeacher.isChecked() ? "teacher" : "student";
+        String password = etPassword.getText() != null ? etPassword.getText().toString() : "";
+        // Public registration can only create students. Teacher profiles must be provisioned
+        // by a trusted administrator (Admin SDK/Console), not by a client-controlled UI.
+        String role = RoleProtectedActivity.ROLE_STUDENT;
 
         if (TextUtils.isEmpty(name)) {
             etName.setError("Name is required");
@@ -114,8 +109,15 @@ public class Register extends AppCompatActivity {
                                     Toast.makeText(Register.this, "Registration successful!", Toast.LENGTH_SHORT).show();
                                     navigateToHome(role);
                                 } else {
-                                    Toast.makeText(Register.this, "Profile creation note: " + dbTask.getException().getMessage(), Toast.LENGTH_LONG).show();
-                                    navigateToHome(role);
+                                    // Do not leave an authenticated account without a profile/role.
+                                    String message = dbTask.getException() != null ? dbTask.getException().getMessage() : "Unknown database error";
+                                    firebaseUser.delete().addOnCompleteListener(deleteTask -> {
+                                        mAuth.signOut();
+                                        String suffix = deleteTask.isSuccessful() ? "" : " Please contact support to remove the incomplete account.";
+                                        Toast.makeText(Register.this,
+                                                "Registration could not be completed: " + message + suffix,
+                                                Toast.LENGTH_LONG).show();
+                                    });
                                 }
                             });
                         }
@@ -130,11 +132,7 @@ public class Register extends AppCompatActivity {
 
     private void navigateToHome(String role) {
         Intent intent;
-        if ("teacher".equalsIgnoreCase(role)) {
-            intent = new Intent(Register.this, TeacherHomeActivity.class);
-        } else {
-            intent = new Intent(Register.this, StudentHomeActivity.class);
-        }
+        intent = new Intent(Register.this, StudentHomeActivity.class);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
         finish();

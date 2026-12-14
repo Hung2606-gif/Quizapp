@@ -28,7 +28,12 @@ import com.google.firebase.database.ValueEventListener;
 import java.util.ArrayList;
 import java.util.List;
 
-public class TeacherHistoryActivity extends AppCompatActivity implements QuizHistoryAdapter.OnQuizHistoryClickListener {
+public class TeacherHistoryActivity extends RoleProtectedActivity implements QuizHistoryAdapter.OnQuizHistoryClickListener {
+
+    @Override
+    protected String requiredRole() {
+        return ROLE_TEACHER;
+    }
 
     private RecyclerView rvQuizHistory;
     private LinearLayout llEmptyHistory;
@@ -63,8 +68,8 @@ public class TeacherHistoryActivity extends AppCompatActivity implements QuizHis
         rvQuizHistory.setAdapter(historyAdapter);
 
         mAuth = FirebaseAuth.getInstance();
-        mQuizzesRef = FirebaseDatabase.getInstance().getReference("Quizzes");
-        mResultsRef = FirebaseDatabase.getInstance().getReference("Results");
+        mQuizzesRef = FirebaseDatabase.getInstance().getReference("quizzes");
+        mResultsRef = FirebaseDatabase.getInstance().getReference("results");
 
         loadQuizHistory();
     }
@@ -73,38 +78,31 @@ public class TeacherHistoryActivity extends AppCompatActivity implements QuizHis
         pbHistoryLoading.setVisibility(View.VISIBLE);
         FirebaseUser currentUser = mAuth.getCurrentUser();
         String currentTeacherId = currentUser != null ? currentUser.getUid() : null;
-
-        final boolean[] dataLoaded = {false};
-
-        // Fallback timer if Firebase takes more than 1.5s (e.g. offline / emulator demo mode)
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (!dataLoaded[0]) {
-                dataLoaded[0] = true;
-                pbHistoryLoading.setVisibility(View.GONE);
-                if (quizList.isEmpty()) {
-                    populateDefaultQuizzes();
-                }
-            }
-        }, 1500);
+        if (currentTeacherId == null) {
+            pbHistoryLoading.setVisibility(View.GONE);
+            openLogin();
+            return;
+        }
 
         mQuizzesRef.addValueEventListener(new ValueEventListener() {
             @Override
             public void onDataChange(@NonNull DataSnapshot snapshot) {
-                dataLoaded[0] = true;
                 pbHistoryLoading.setVisibility(View.GONE);
                 quizList.clear();
 
                 for (DataSnapshot item : snapshot.getChildren()) {
                     Quiz q = item.getValue(Quiz.class);
                     if (q != null) {
-                        if (currentTeacherId == null || q.getTeacherId() == null || q.getTeacherId().equals(currentTeacherId) || q.getTeacherId().equals("anonymous_teacher")) {
+                        if (currentTeacherId.equals(q.getTeacherId())) {
                             quizList.add(q);
                         }
                     }
                 }
 
                 if (quizList.isEmpty()) {
-                    populateDefaultQuizzes();
+                    historyAdapter.notifyDataSetChanged();
+                    llEmptyHistory.setVisibility(View.VISIBLE);
+                    rvQuizHistory.setVisibility(View.GONE);
                 } else {
                     historyAdapter.notifyDataSetChanged();
                     llEmptyHistory.setVisibility(View.GONE);
@@ -114,23 +112,12 @@ public class TeacherHistoryActivity extends AppCompatActivity implements QuizHis
 
             @Override
             public void onCancelled(@NonNull DatabaseError error) {
-                dataLoaded[0] = true;
                 pbHistoryLoading.setVisibility(View.GONE);
-                if (quizList.isEmpty()) {
-                    populateDefaultQuizzes();
-                }
+                Toast.makeText(TeacherHistoryActivity.this, "Database Error: " + error.getMessage(), Toast.LENGTH_SHORT).show();
+                llEmptyHistory.setVisibility(View.VISIBLE);
+                rvQuizHistory.setVisibility(View.GONE);
             }
         });
-    }
-
-    private void populateDefaultQuizzes() {
-        quizList.clear();
-        quizList.add(new Quiz("quiz_java_01", "Java_Basics_Exam", "Computer_Science", "teacher_01", "Teacher", System.currentTimeMillis() - 3600000, 1));
-        quizList.add(new Quiz("quiz_android_02", "Android Architecture & Lifecycle", "Android Development", "teacher_01", "Teacher", System.currentTimeMillis() - 86400000, 5));
-        quizList.add(new Quiz("quiz_dsa_03", "Data Structures & Algorithms", "Algorithms", "teacher_01", "Teacher", System.currentTimeMillis() - 172800000, 10));
-        historyAdapter.notifyDataSetChanged();
-        llEmptyHistory.setVisibility(View.GONE);
-        rvQuizHistory.setVisibility(View.VISIBLE);
     }
 
     @Override
@@ -172,24 +159,14 @@ public class TeacherHistoryActivity extends AppCompatActivity implements QuizHis
         dialog.show();
 
         pbLoading.setVisibility(View.VISIBLE);
-
-        final boolean[] scoresLoaded = {false};
-        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-            if (!scoresLoaded[0]) {
-                scoresLoaded[0] = true;
-                pbLoading.setVisibility(View.GONE);
-                if (results.isEmpty()) {
-                    populateDefaultScores(quiz, results, adapter, tvNoScores, rvScores);
-                }
-            }
-        }, 1000);
+        rvScores.setVisibility(View.GONE);
+        tvNoScores.setVisibility(View.GONE);
 
         // Query Firebase results for this quizId
         mResultsRef.orderByChild("quizId").equalTo(quiz.getQuizId())
                 .addListenerForSingleValueEvent(new ValueEventListener() {
                     @Override
                     public void onDataChange(@NonNull DataSnapshot snapshot) {
-                        scoresLoaded[0] = true;
                         pbLoading.setVisibility(View.GONE);
                         results.clear();
 
@@ -203,7 +180,8 @@ public class TeacherHistoryActivity extends AppCompatActivity implements QuizHis
                         }
 
                         if (results.isEmpty()) {
-                            populateDefaultScores(quiz, results, adapter, tvNoScores, rvScores);
+                            tvNoScores.setVisibility(View.VISIBLE);
+                            rvScores.setVisibility(View.GONE);
                         } else {
                             adapter.notifyDataSetChanged();
                             tvNoScores.setVisibility(View.GONE);
@@ -213,23 +191,11 @@ public class TeacherHistoryActivity extends AppCompatActivity implements QuizHis
 
                     @Override
                     public void onCancelled(@NonNull DatabaseError error) {
-                        scoresLoaded[0] = true;
                         pbLoading.setVisibility(View.GONE);
-                        populateDefaultScores(quiz, results, adapter, tvNoScores, rvScores);
+                        tvNoScores.setText("Unable to load scores: " + error.getMessage());
+                        tvNoScores.setVisibility(View.VISIBLE);
+                        rvScores.setVisibility(View.GONE);
                     }
                 });
-    }
-
-    private void populateDefaultScores(Quiz quiz, List<QuizResult> results, StudentScoreAdapter adapter, TextView tvNoScores, RecyclerView rvScores) {
-        results.clear();
-        int total = quiz.getQuestionCount() > 0 ? quiz.getQuestionCount() : 5;
-        results.add(new QuizResult("r1", quiz.getQuizId(), quiz.getTitle(), "s1", "Rahul Sharma", "rahul.sharma@student.edu", total, total, System.currentTimeMillis() - 7200000));
-        results.add(new QuizResult("r2", quiz.getQuizId(), quiz.getTitle(), "s2", "Priya Patel", "priya.patel@student.edu", Math.max(1, total - 1), total, System.currentTimeMillis() - 14400000));
-        results.add(new QuizResult("r3", quiz.getQuizId(), quiz.getTitle(), "s3", "Amit Verma", "amit.verma@student.edu", Math.max(1, total / 2), total, System.currentTimeMillis() - 28800000));
-        results.add(new QuizResult("r4", quiz.getQuizId(), quiz.getTitle(), "s4", "Ananya Sen", "ananya.sen@student.edu", total, total, System.currentTimeMillis() - 43200000));
-
-        adapter.notifyDataSetChanged();
-        tvNoScores.setVisibility(View.GONE);
-        rvScores.setVisibility(View.VISIBLE);
     }
 }

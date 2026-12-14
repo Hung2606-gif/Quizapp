@@ -6,8 +6,6 @@ import android.text.TextUtils;
 import android.util.Patterns;
 import android.view.View;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
-import android.widget.RadioGroup;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -31,8 +29,6 @@ public class Login extends AppCompatActivity {
     private MaterialButton btnLogin;
     private ProgressBar pbLoading;
     private TextView tvRegister, tvForgotPassword;
-    private RadioGroup rgRole;
-    private RadioButton rbTeacher, rbStudent;
 
     private FirebaseAuth mAuth;
     private DatabaseReference mDatabase;
@@ -44,7 +40,7 @@ public class Login extends AppCompatActivity {
 
         // Initialize Firebase Auth & Realtime Database
         mAuth = FirebaseAuth.getInstance();
-        mDatabase = FirebaseDatabase.getInstance().getReference("Users");
+        mDatabase = FirebaseDatabase.getInstance().getReference(RoleProtectedActivity.USERS_NODE);
 
         // Bind Views
         etEmail = findViewById(R.id.et_email);
@@ -53,9 +49,6 @@ public class Login extends AppCompatActivity {
         pbLoading = findViewById(R.id.pb_loading);
         tvRegister = findViewById(R.id.tv_register);
         tvForgotPassword = findViewById(R.id.tv_forgot_password);
-        rgRole = findViewById(R.id.rg_role);
-        rbTeacher = findViewById(R.id.rb_teacher);
-        rbStudent = findViewById(R.id.rb_student);
 
         // Login Button Click Listener
         btnLogin.setOnClickListener(v -> loginUser());
@@ -72,7 +65,7 @@ public class Login extends AppCompatActivity {
 
     private void loginUser() {
         String email = etEmail.getText() != null ? etEmail.getText().toString().trim() : "";
-        String password = etPassword.getText() != null ? etPassword.getText().toString().trim() : "";
+        String password = etPassword.getText() != null ? etPassword.getText().toString() : "";
 
         // Validation
         if (TextUtils.isEmpty(email)) {
@@ -158,10 +151,14 @@ public class Login extends AppCompatActivity {
 
     private void navigateBasedOnRole(String role) {
         Intent intent;
-        if ("teacher".equalsIgnoreCase(role)) {
+        if (RoleProtectedActivity.ROLE_TEACHER.equals(role)) {
             intent = new Intent(Login.this, TeacherHomeActivity.class);
-        } else {
+        } else if (RoleProtectedActivity.ROLE_STUDENT.equals(role)) {
             intent = new Intent(Login.this, StudentHomeActivity.class);
+        } else {
+            mAuth.signOut();
+            Toast.makeText(this, "Access denied: invalid account role.", Toast.LENGTH_LONG).show();
+            return;
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
