@@ -21,17 +21,18 @@ Before releasing, deploy the checked-in rules with:
 firebase deploy --only database
 ```
 
-## Secure grading deployment
+## Direct grading without Blaze
 
-The app now uses a callable Cloud Function, `submitQuizAttempt`, to calculate the score and enforce one attempt per student/quiz. Deploy it together with the rules:
+This version calculates a student's score directly in the Android app and saves it to `/results`. It does not require Cloud Functions or the Blaze plan. The result key is `{studentUid}_{quizId}`, and the database rules allow only the first submission for that key.
+
+Because the Android client must download `correctOption` to calculate the score, this mode is suitable only for a demo or classroom prototype: a determined user can inspect or alter the client data. Use a callable Cloud Function for authoritative, tamper-resistant grading in a production app.
+
+Deploy only the Realtime Database rules:
 
 ```bash
-cd functions
-npm install
-cd ..
-firebase deploy --only functions,database
+firebase deploy --only database
 ```
 
-Questions are split into `/quizQuestions/{quizId}` (includes `correctOption`, teacher-only) and `/examQuestions/{quizId}` (student-safe copy without the answer). If the old database contains `/quizzes/{quizId}/questions`, migrate or delete that legacy child before deploying the stricter rules; the new app does not use it.
+Questions are stored in `/quizQuestions/{quizId}`. If the old database contains `/quizzes/{quizId}/questions`, migrate or delete that legacy child before deploying the current rules; the app does not use it.
 
 The Android app now consistently uses lowercase database paths: `/users`, `/quizzes`, and `/results`. If an older test database used the former uppercase paths (`Users`, `Quizzes`, `Results`), migrate that data once before enabling the new rules.

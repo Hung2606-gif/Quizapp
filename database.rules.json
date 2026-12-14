@@ -16,7 +16,7 @@
     },
     "quizQuestions": {
       "$quizId": {
-        ".read": "auth != null && root.child('quizzes').child($quizId).child('teacherId').val() === auth.uid",
+        ".read": "auth != null",
         ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child($quizId).child('teacherId').val() === auth.uid",
         "$questionId": {
           ".validate": "newData.hasChildren(['questionId', 'questionText', 'optionA', 'optionB', 'optionC', 'optionD', 'correctOption']) && newData.child('questionId').val() === $questionId && newData.child('correctOption').isNumber() && newData.child('correctOption').val() >= 1 && newData.child('correctOption').val() <= 4"
@@ -37,7 +37,8 @@
       ".read": "auth != null && ((query.orderByChild === 'studentId' && query.equalTo === auth.uid) || (query.orderByChild === 'quizId' && root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child(query.equalTo).child('teacherId').val() === auth.uid))",
       "$resultId": {
         ".read": "auth != null && (data.child('studentId').val() === auth.uid || (root.child('users').child(auth.uid).child('role').val() === 'teacher' && root.child('quizzes').child(data.child('quizId').val()).child('teacherId').val() === auth.uid))",
-        ".write": "false"
+        ".write": "auth != null && !data.exists() && newData.child('studentId').val() === auth.uid && newData.child('resultId').val() === $resultId && $resultId === auth.uid + '_' + newData.child('quizId').val() && root.child('quizzes').child(newData.child('quizId').val()).exists()",
+        ".validate": "newData.hasChildren(['resultId', 'quizId', 'quizTitle', 'studentId', 'studentName', 'studentEmail', 'score', 'total', 'timestamp']) && newData.child('studentEmail').val() === auth.token.email && newData.child('score').isNumber() && newData.child('score').val() >= 0 && newData.child('total').isNumber() && newData.child('total').val() > 0 && newData.child('score').val() <= newData.child('total').val() && newData.child('timestamp').isNumber()"
       }
     },
     "attempts": {

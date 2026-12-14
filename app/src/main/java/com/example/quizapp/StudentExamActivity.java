@@ -24,7 +24,6 @@ import com.google.firebase.database.DatabaseError;
 import com.google.firebase.database.DatabaseReference;
 import com.google.firebase.database.FirebaseDatabase;
 import com.google.firebase.database.ValueEventListener;
-import com.google.firebase.functions.FirebaseFunctions;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -93,8 +92,9 @@ public class StudentExamActivity extends RoleProtectedActivity {
         btnOptionD = findViewById(R.id.btn_option_d);
 
         mAuth = FirebaseAuth.getInstance();
-        // Students read a sanitized copy that deliberately omits correctOption.
-        mQuizQuestionsRef = FirebaseDatabase.getInstance().getReference("examQuestions").child(quizId);
+        // Direct client-side grading needs the answer key. This mode is intended for
+        // demos only; use a Cloud Function for tamper-resistant grading in production.
+        mQuizQuestionsRef = FirebaseDatabase.getInstance().getReference("quizQuestions").child(quizId);
 
         setupOptionListeners();
         loadQuizQuestions();
@@ -256,38 +256,44 @@ public class StudentExamActivity extends RoleProtectedActivity {
             return;
         }
         android.app.ProgressDialog progressDialog = new android.app.ProgressDialog(StudentExamActivity.this);
-        progressDialog.setMessage("Submitting answers for secure grading...");
+        progressDialog.setMessage("Calculating and saving your result...");
         progressDialog.setCancelable(false);
         progressDialog.show();
 
-        Map<String, Object> payload = new HashMap<>();
-        payload.put("quizId", quizId);
-        payload.put("answers", new HashMap<>(selectedAnswers));
-        FirebaseFunctions.getInstance().getHttpsCallable("submitQuizAttempt").call(payload)
-                .addOnSuccessListener(callResult -> {
+        int score = calculateScore();
+        String resultId = user.getUid() + "_" + quizId;
+        String studentName = user.getDisplayName();
+        if (studentName == null || studentName.trim().isEmpty()) {
+            studentName = user.getEmail();
+        }
+        QuizResult result = new QuizResult(resultId, quizId, quizTitle, user.getUid(),
+                studentName, user.getEmail(), score, totalQuestions, System.currentTimeMillis());
+
+        // A predictable key lets the database rules allow one submission per student/quiz.
+        FirebaseDatabase.getInstance().getReference("results").child(resultId).setValue(result)
+                .addOnSuccessListener(unused -> {
                     if (!isFinishing()) {
                         progressDialog.dismiss();
-                        Object data = callResult.getData();
-                        if (!(data instanceof Map)) {
-                            showResultDialog(timedOut, 0, totalQuestions, false, "Invalid grading response");
-                            return;
-                        }
-                        Map<?, ?> result = (Map<?, ?>) data;
-                        Number score = (Number) result.get("score");
-                        Number total = (Number) result.get("total");
-                        if (score == null || total == null) {
-                            showResultDialog(timedOut, 0, totalQuestions, false, "Invalid grading response");
-                            return;
-                        }
-                        showResultDialog(timedOut, score.intValue(), total.intValue(), true, null);
+                        showResultDialog(timedOut, score, totalQuestions, true, null);
                     }
                 })
                 .addOnFailureListener(e -> {
                     if (!isFinishing()) {
                         progressDialog.dismiss();
-                        showResultDialog(timedOut, 0, totalQuestions, false, e.getMessage());
+                        showResultDialog(timedOut, score, totalQuestions, false, e.getMessage());
                     }
                 });
+    }
+
+    private int calculateScore() {
+        int score = 0;
+        for (Question question : questionList) {
+            Integer selectedOption = selectedAnswers.get(question.getQuestionId());
+            if (selectedOption != null && selectedOption == question.getCorrectOption()) {
+                score++;
+            }
+        }
+        return score;
     }
 
     private void showResultDialog(boolean timedOut, int score, int total, boolean isSaved, String errorMsg) {
